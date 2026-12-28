@@ -1,4 +1,4 @@
-# Testet, baut und veröffentlicht die Web-App unter https://eingoldfish.github.io/schulrechner/
+# Testet, baut und veröffentlicht die Web-App unter https://rechner.psandleben.com/
 name: Web-App veröffentlichen
 on:
   push:

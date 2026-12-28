@@ -6,7 +6,7 @@ Schulrechner bringt einen wissenschaftlichen Schultaschenrechner auf Handy und C
 Casio fx-87DE X: gleiche Tastenanordnung, gleiche Menüs und möglichst genau
 dieselben Ergebnisse. Wer mit der App übt, muss sich in der Prüfung nicht umgewöhnen.
 
-**[Im Browser öffnen](https://eingoldfish.github.io/schulrechner/)**. Über das Browsermenü lässt sich der Schulrechner auf Handy und Computer wie eine App
+**[Im Browser öffnen](https://rechner.psandleben.com/)**. Über das Browsermenü lässt sich der Schulrechner auf Handy und Computer wie eine App
 installieren und läuft danach auch ohne Internet.
 
 ## Warum es das gibt
