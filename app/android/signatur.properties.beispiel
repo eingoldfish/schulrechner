@@ -1,0 +1,5 @@
+# Als signatur.properties kopieren und ausfüllen. Ohne diese Datei wird mit dem Debug-Schlüssel signiert.
+storeFile=mein-schluessel.jks
+storePassword=
+keyAlias=
+keyPassword=

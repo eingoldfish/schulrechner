@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Schulrechner</title>
+<meta name="claude:search" content="Wissenschaftlicher Schul-Taschenrechner zum Üben mit drei Oberflächen: Original mit Pixel-Display, Modern und Glas. Man rechnet mit Brüchen, Wurzeln und Potenzen, Tabellen, Statistik und Verteilungen. Orientiert sich am Casio fx-87DE X. Privates Übungsprojekt, kein Produkt des Herstellers.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#1a1b1e">
+<style>
+@font-face{font-family:Tasten;font-weight:700;src:url(data:font/woff2;base64,/*TASTEN*/) format("woff2")}
+@font-face{font-family:Kursiv;font-weight:700;src:url(data:font/woff2;base64,/*KURSIV*/) format("woff2")}
+@font-face{font-family:Kursiv;font-weight:700;src:url(data:font/woff2;base64,/*GRIECHISCH*/) format("woff2");unicode-range:U+370-3FF}
+@font-face{font-family:Plex;font-weight:500;src:url(data:font/woff2;base64,/*PLEX5*/) format("woff2")}
+@font-face{font-family:Plex;font-weight:600;src:url(data:font/woff2;base64,/*PLEX6*/) format("woff2")}
+@font-face{font-family:Plex;font-weight:500 600;src:url(data:font/woff2;base64,/*PLEXG*/) format("woff2");unicode-range:U+370-3FF}
+@font-face{font-family:Stix;font-weight:400;src:url(data:font/woff2;base64,/*STIX*/) format("woff2")}
+@font-face{font-family:Stix;font-weight:400;font-style:italic;src:url(data:font/woff2;base64,/*STIXI*/) format("woff2")}
+@font-face{font-family:Stix;font-weight:400;src:url(data:font/woff2;base64,/*STIXG*/) format("woff2");unicode-range:U+370-3FF}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#1a1b1e;overflow:hidden;overscroll-behavior:none}
+#app{position:fixed;inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);display:grid;place-items:center;container-type:size}
+.geraet{position:relative;width:min(100cqw,calc(100cqh / 2.13),560px);aspect-ratio:1000/2130;touch-action:none;user-select:none;-webkit-user-select:none}
+.geraet svg{display:block;width:100%;height:100%}
+.geraet canvas{position:absolute;pointer-events:none}
+.huelle{width:100%;height:100%}
+.hell,.hell body{background:#dfe1e5}
+/* Liegt über dem Gehäuse und darf es am Handy überdecken. */
+#zahnrad{position:fixed;z-index:10;top:calc(env(safe-area-inset-top) + 8px);right:calc(env(safe-area-inset-right) + 8px);width:44px;height:44px;padding:0;display:grid;place-items:center;border:1px solid #6a6c72;border-radius:50%;background:#2a2b2f;color:#f2f1ea;box-shadow:0 2px 8px rgba(0,0,0,.35);cursor:pointer}
+#zahnrad svg,.weg svg{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round}
+.hell #zahnrad{background:#fff;color:#232528;border-color:#a9acb1;box-shadow:0 2px 8px rgba(20,30,50,.22)}
+dialog{--grund:#232428;--text:#f0efe9;--leise:#b4b6bb;--rand:#45474d;width:min(560px,calc(100vw - 24px));max-height:min(720px,calc(100dvh - 24px));margin:auto;padding:0;border:1px solid var(--rand);border-radius:16px;background:var(--grund);color:var(--text);font:16px/1.5 system-ui,sans-serif;overflow:hidden}
+dialog[open]{display:flex;flex-direction:column}
+.hell dialog{--grund:#fff;--text:#232528;--leise:#5a5e65;--rand:#c9ccd1}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+/* Der Kopf steht fest, nur der Bereich darunter rollt: So scheint nichts durch. */
+dialog header{flex:none;display:flex;gap:12px;align-items:center;justify-content:space-between;padding:14px 14px 14px 22px;background:var(--grund);border-bottom:1px solid var(--rand)}
+dialog h1{margin:0;font-size:20px}
+dialog h2{margin:26px 0 8px;font-size:17px}
+dialog h3{margin:20px 0 4px;font-size:16px}
+dialog p,dialog ul{margin:0 0 10px}
+dialog ul{padding-left:20px}
+dialog li{margin:6px 0}
+dialog section{flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 22px 22px}
+dialog section>h2:first-child,dialog section>h3:first-of-type{margin-top:18px}
+dialog .leise{color:var(--leise)}
+dialog button{min-height:44px;padding:0 16px;border:1px solid var(--rand);border-radius:22px;background:none;color:inherit;font:inherit;cursor:pointer}
+.wahl{display:flex;gap:8px;margin:0;padding:0;border:0}
+.wahl label{flex:1;position:relative;display:grid;place-items:center;min-height:48px;border:1px solid var(--rand);border-radius:12px;cursor:pointer}
+.wahl input{position:absolute;opacity:0}
+.wahl label:has(:checked){border-color:#f1ae15;box-shadow:inset 0 0 0 1px #f1ae15;font-weight:600}
+:focus-visible,.wahl label:has(:focus-visible){outline:2px solid #3d93d2;outline-offset:2px}
+.wahl.motive{display:grid;grid-template-columns:repeat(3,1fr)}
+.motive>div{position:relative;display:grid;min-width:0}.motive label{padding:6px 6px 4px;font-size:15px;grid-template-columns:minmax(0,1fr)}.motive label>span{justify-self:center}
+.motive label>svg,.motive img{width:100%;height:84px;border-radius:7px;display:block;object-fit:cover}
+dialog .weg{position:absolute;top:0;right:0;width:44px;min-height:44px;height:44px;padding:0;border:0;display:grid;place-items:center;color:#fff}.weg svg{box-sizing:content-box;padding:6px;border-radius:50%;background:rgba(10,14,20,.72)}
+.breit{position:relative;display:flex;align-items:center;justify-content:space-between;min-height:48px;padding:6px 16px;margin-top:8px;border:1px solid var(--rand);border-radius:12px;cursor:pointer}.breit[hidden]{display:none}
+.breit input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:0}.breit:has(:focus-visible){outline:2px solid #3d93d2;outline-offset:2px}
+dialog button.breit{width:100%;border-radius:12px;margin-top:24px;text-align:left}#fotomeldung:empty{display:none}#fotomeldung{margin-top:8px}
+.ansicht{display:grid;gap:8px}.ansicht label{display:grid;grid-template-columns:1fr;place-items:start;padding:10px 14px}.ansicht b{font-weight:600}.ansicht label span{font-weight:400;color:var(--leise);font-size:14.5px;line-height:1.4}
+.schalter{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:48px;margin-top:20px;cursor:pointer}.schalter small{display:block;color:var(--leise);font-size:14.5px}
+.schalter input{appearance:none;flex:none;position:relative;width:52px;height:31px;margin:0;border-radius:16px;background:var(--rand);cursor:pointer;transition:background .15s}
+.schalter input::after{content:"";position:absolute;left:3px;top:3px;width:25px;height:25px;border-radius:50%;background:#fff;transition:transform .15s}
+.schalter input:checked{background:#f1ae15}.schalter input:checked::after{transform:translateX(21px)}
+.ui-original .nicht-original,html:not(.ui-glas) .nur-glas,html:not(.ui-original) #zahnrad{display:none}
+#start section{padding:22px}#start h1{font-size:22px}#start .voll-breit{width:100%;margin-top:18px;background:#f1ae15;border-color:#f1ae15;color:#1b1400;font-weight:600}
+/*MODERN*/
+.geraet .t{font-family:Tasten,sans-serif;font-weight:700}
+.geraet .k{font-family:Kursiv,serif;font-weight:700}
+.geraet .taste{cursor:pointer}
+.kappe{transition:transform .09s}
+.geraet .gedrueckt .kappe{transform:translateY(5px);filter:brightness(.8);transition:none}
+.symbole{color:#10130c}
+.symbole g{opacity:.07}
+.symbole .ein{opacity:1}
+@media (prefers-reduced-motion:reduce){.kappe{transition:none}}
+</style>
+</head>
+<body><div id="app"></div>
+<button id="zahnrad" type="button" aria-label="App-Einstellungen"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
+<dialog id="einstellungen" aria-labelledby="titel">
+<header><h1 id="titel">App-Einstellungen</h1><form method="dialog"><button>Fertig</button></form></header>
+<section>
+<h2 id="uititel">Oberfläche</h2>
+<div class="wahl ansicht" role="radiogroup" aria-labelledby="uititel">
+<label><input type="radio" name="ui" value="original"><b>Original</b><span>Aussehen, Tasten und Pixel-Display wie am echten Gerät</span></label>
+<label><input type="radio" name="ui" value="modern"><b>Modern</b><span>Gleiche Tasten und Menüs, flach und in voller Auflösung</span></label>
+<label><input type="radio" name="ui" value="glas"><b>Glas</b><span>Wie Modern, mit Tasten aus Glas und wählbarem Hintergrund</span></label>
+</div>
+<h2 id="helltitel">Hell oder dunkel</h2>
+<div class="wahl" role="radiogroup" aria-labelledby="helltitel"><label><input type="radio" name="farbe" value="system">Wie System</label><label><input type="radio" name="farbe" value="hell">Hell</label><label><input type="radio" name="farbe" value="dunkel">Dunkel</label></div>
+<div class="nur-glas"><h2 id="motivtitel">Hintergrund</h2><div class="wahl motive" id="motive" role="radiogroup" aria-labelledby="motivtitel"></div>
+<label class="breit" id="hochladen"><span>Eigenes Bild hinzufügen</span><span aria-hidden="true">+</span><input type="file" accept="image/*"></label>
+<p class="leise" id="fotomeldung" role="status"></p></div>
+<label class="schalter nicht-original"><span>Touch im Display<small>Cursor, Menüs und Tabellen direkt antippen und wischen</small></span><input type="checkbox" role="switch" name="touch"></label>
+<button type="button" class="breit" id="zuhinweisen"><span>Hinweise zur App</span><span aria-hidden="true">›</span></button>
+</section></dialog>
+<dialog id="hinweise" aria-labelledby="hinweistitel">
+<header><h1 id="hinweistitel">Hinweise</h1><form method="dialog"><button>Zurück</button></form></header>
+<section>
+<p style="margin-top:18px">Diese App orientiert sich am Schultaschenrechner Casio fx-87DE X.</p>
+<p class="leise">Hier steht, wo die App vom echten Taschenrechner abweicht oder abweichen könnte.</p>
+<!--ABWEICHUNGEN-->
+</section></dialog>
+<dialog id="start" aria-labelledby="starttitel"><section>
+<h1 id="starttitel">Wie soll dein Rechner aussehen?</h1>
+<p class="leise">Tasten, Menüs und Ergebnisse sind immer gleich. Du kannst jederzeit wechseln.</p>
+<div class="wahl ansicht" role="radiogroup" aria-labelledby="starttitel">
+<label><input type="radio" form="startwahl" name="ui" value="original"><b>Original</b><span>Aussehen, Tasten und Pixel-Display wie am echten Gerät</span></label>
+<label><input type="radio" form="startwahl" name="ui" value="modern"><b>Modern</b><span>Gleiche Tasten und Menüs, flach und in voller Auflösung</span></label>
+<label><input type="radio" form="startwahl" name="ui" value="glas"><b>Glas</b><span>Wie Modern, mit Tasten aus Glas und wählbarem Hintergrund</span></label>
+</div>
+<form method="dialog"><button class="voll-breit">Weiter</button></form>
+</section><form id="startwahl" method="dialog"></form></dialog>
+<script>/*CODE*/</script></body>
+</html>

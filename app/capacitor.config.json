@@ -1,0 +1,8 @@
+{
+  "appId": "de.uebung.rechner87",
+  "appName": "Schulrechner",
+  "webDir": "web",
+  "loggingBehavior": "none",
+  "android": { "backgroundColor": "#1a1b1e" },
+  "plugins": { "SystemBars": { "initialViewportFitValueHint": "cover", "style": "DARK" } }
+}

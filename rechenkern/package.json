@@ -1,0 +1,13 @@
+{
+  "name": "rechenkern",
+  "version": "0.3.2",
+  "private": true,
+  "type": "module",
+  "description": "Rechenkern für den Übungsnachbau des Casio fx-87DE X, ohne Oberfläche",
+  "main": "src/index.ts",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "test": "node --test 'test/*.test.ts'",
+    "typen": "tsc -p ."
+  }
+}

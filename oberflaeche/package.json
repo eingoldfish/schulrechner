@@ -1,0 +1,17 @@
+{
+  "dependencies": {
+    "@fontsource/rajdhani": "^6.0.0",
+    "@fontsource/stix-two-text": "^6.0.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  },
+  "name": "oberflaeche",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typen": "tsc -p .",
+    "test": "node --test 'test/*.test.ts'",
+    "bauen": "node bauen.mjs"
+  }
+}

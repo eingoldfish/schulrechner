@@ -1,0 +1,54 @@
+apply plugin: 'com.android.application'
+
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+
+def signaturDatei = rootProject.file('signatur.properties')
+def signatur = new Properties()
+if (signaturDatei.exists()) signaturDatei.withInputStream { signatur.load(it) }
+
+android {
+    namespace = "de.uebung.rechner87"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "de.uebung.rechner87"
+        minSdkVersion rootProject.ext.minSdkVersion
+        versionCode 5
+        versionName "0.4.0"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        // Schlüssel und Passwörter liegen nur lokal, siehe android/signatur.properties.beispiel.
+        if (signaturDatei.exists()) {
+            eigene {
+                storeFile rootProject.file(signatur['storeFile'])
+                storePassword signatur['storePassword']
+                keyAlias signatur['keyAlias']
+                keyPassword signatur['keyPassword']
+            }
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig signaturDatei.exists() ? signingConfigs.eigene : signingConfigs.debug
+            shrinkResources true
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+}
+
+apply from: 'capacitor.build.gradle'

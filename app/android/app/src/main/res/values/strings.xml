@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Schulrechner</string>
+    <string name="title_activity_main">Schulrechner</string>
+    <string name="package_name">de.uebung.rechner87</string>
+    <string name="custom_url_scheme">de.uebung.rechner87</string>
+</resources>

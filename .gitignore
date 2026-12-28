@@ -1,0 +1,13 @@
+node_modules/
+dist/
+/app/web/
+/app/ausgabe/
+*.jks
+*.keystore
+*.p12
+signatur.properties
+.env*
+*.apk
+*.aab
+.DS_Store
+__pycache__/
