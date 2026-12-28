@@ -161,3 +161,39 @@ test("zufälliges Tippen führt nie zum Absturz und immer zu bekannten Zeichen",
     }
   }
 });
+test("angefangene Arbeit geht nach einem Neustart genau dort weiter", () => {
+  const neu = (g: Geraet): Geraet => new Geraet(g.sichere());
+  for (const f of [
+    "1 bruch 2 rechts plus wurzel 3", "1 plus 1 gleich 2 plus 2 gleich", "1 plus 1 gleich 2 plus 2 gleich oben", "1 durch 97 gleich sd", "menu 2 hoch 2 5 5 gleich",
+    "menu 3 1 1 gleich 2 gleich 4 gleich", "menu 3 1 1 gleich 2 gleich ac 5 plus 3", `menu 3 3 ${DATEN} optn 4`.replace(" optn 4", ""),
+    "menu 5 1 gleich 2 gleich S-calc A-vz 1 plus A-vz 2 gleich", "menu 5 1 gleich 2 5", "menu 6 x quadrat gleich", "menu 6 x quadrat plus 1", "S-menu 1 3 1 plus 2",
+  ]) { const g = tippe(f), h = neu(g); assert.equal(alles(h), alles(g), f); assert.equal(h.sichere(), neu(h).sichere(), f); }
+  assert.equal(alles(neu(tippe("menu 6 x quadrat gleich 1 gleich 3 gleich 1 gleich gleich"))), alles(tippe("menu 6 x quadrat gleich 1 gleich 3 gleich 1 gleich gleich")));
+  assert.equal(lies(tippe("oben oben", neu(tippe("1 plus 1 gleich 2 plus 2 gleich ac")))), "1+1"); // Verlauf
+  assert.equal(alles(neu(tippe("1 plus 2 optn"))), alles(tippe("1 plus 2"))); // Menüs schließen sich
+  const aus = neu(tippe("menu 3 1 1 gleich 2 gleich S-ac"));
+  assert.match(alles(aus), /1 Variable/); // nach OFF sind die Listen leer wie am Gerät
+  assert.equal(new Geraet('{"modus":"statistik","arbeit":{"stat":5}}').modusname, "Statistik");
+});
+test("Ergebnis als Text zum Kopieren", () => {
+  for (const [f, t] of [["wurzel 2 rechts durch 3 plus sin 60 zu gleich", "(3√3+2√2)/6"], ["2 hoch 100 gleich", "1,2676506×10^30"], ["1 durch 3 gleich", "1/3"], ["1 durch 3 gleich sd sd", "0,3333333333"], ["1 durch 3 gleich sd", "0,(3)"], ["vz 5 gleich", "-5"]])
+    assert.equal(tippe(f).ergebnistext(), t, f);
+  assert.equal(tippe("1 plus 2").ergebnistext(), undefined);
+});
+test("Gehe zu setzt den Cursor an die fehlerhafte Stelle", () => {
+  const nach = (t: string): string => { const g = tippe(t + " gleich"); tippe("links", g); tippe("del", g); return lies(g); };
+  assert.equal(nach("1 4 durch 0 mal 2"), "14÷×2");
+  assert.equal(nach("5 plus mal 3 plus 1"), "5×3+1");
+});
+test("Werte einer Verteilung, Tabellenbereich und Abfrage bei CALC überstehen einen Neustart", () => {
+  const neu = (g: Geraet): Geraet => new Geraet(g.sichere());
+  let g = neu(tippe("menu 4 1 3 gleich 2 gleich 5"));
+  assert.match(lies(g), /5/);
+  tippe("gleich gleich", g);
+  assert.match(lies(g), /^p=/);
+  g = neu(tippe("menu 4 4 1 1 gleich 2 gleich gleich 5 gleich 0 komma 5 gleich", undefined));
+  assert.equal((g.sicht() as { art: string }).art, "formular");
+  g = neu(tippe("x plus 1 calc 7"));
+  tippe("gleich", g);
+  assert.equal(g.ergebnistext(), "8");
+});

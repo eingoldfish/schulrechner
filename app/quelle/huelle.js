@@ -6,6 +6,10 @@
     const meta = document.querySelector('meta[name="theme-color"]');
     const melde = () => huelle.farbe({ farbe: meta.content });
     if (meta) { new MutationObserver(melde).observe(meta, { attributes: true, attributeFilter: ["content"] }); melde(); }
+    if (huelle.tippe) window.tippgefuehl = (lang = false) => { huelle.tippe({ lang }); };
+    const schrift = () => huelle.schrift?.().then(({ skala }) => document.documentElement.style.setProperty("--skala", String(Math.min(1.6, Math.max(1, skala)))));
+    schrift();
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) schrift(); });
     // Zurück-Taste: erst ein offenes Fenster schließen, sonst geht die App in den Hintergrund.
     window.zurueck = () => {
       const offen = [...document.querySelectorAll("dialog[open]")].pop();

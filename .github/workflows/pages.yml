@@ -1,0 +1,41 @@
+# Testet, baut und veröffentlicht die Web-App unter https://eingoldfish.github.io/schulrechner/
+name: Web-App veröffentlichen
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  bauen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm test
+        working-directory: rechenkern
+      - run: npm ci && npm run typen && npm test && npm run bauen
+        working-directory: oberflaeche
+      - run: npm ci && npm run web && npm test
+        working-directory: app
+      - run: cp -r oberflaeche/schrift/lizenzen app/web/schriftlizenzen
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: app/web
+  veroeffentlichen:
+    needs: bauen
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.seite.outputs.page_url }}
+    steps:
+      - id: seite
+        uses: actions/deploy-pages@v5

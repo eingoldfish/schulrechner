@@ -40,6 +40,8 @@ public class MainActivity extends BridgeActivity {
             gezeichnet = true;
             return;
         }
+        // Sonst vergrößert die WebView die Beschriftung mit der Systemschrift, bis sie nicht mehr auf die Tasten passt.
+        bridge.getWebView().getSettings().setTextZoom(100);
         Huelle.faerbe(this, bridge.getWebView(), Huelle.gemerkt(this));
         getOnBackPressedDispatcher()
             .addCallback(

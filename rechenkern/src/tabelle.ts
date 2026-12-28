@@ -68,6 +68,9 @@ export class Tabelle {
   }
   loesche(zelle: string): void { this.aendere(() => this.zellen.delete(name(...ort(zelle)))); }
   allesLoeschen(): void { this.zellen.clear(); }
+  /** Alle Zellen zum Speichern und zurück. Die Werte bleiben, wie sie zuletzt berechnet waren. */
+  inhalt(): [string, { formel?: string; wert: Zellwert }][] { return [...this.zellen].map(([z, c]) => [z, { ...c }]); }
+  uebernimm(l: [string, { formel?: string; wert: Zellwert }][]): void { this.zellen.clear(); for (const [z, c] of l) this.zellen.set(z, { ...c }); }
 
   /** Ausschneiden und Einfügen: Bezüge bleiben unverändert. */
   verschiebeZelle(von: string, nach: string): void {

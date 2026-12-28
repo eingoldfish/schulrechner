@@ -1,30 +1,21 @@
 /** Oberflächen „Modern“ und „Glas“: flache Tasten, Display in voller Auflösung, auf Wunsch direkt berührbar. */
-import { type Oberflaeche, verbindeTasten } from "./bedienung.ts";
+import { type Oberflaeche, verbindeDauerdruck, verbindeTasten } from "./bedienung.ts";
 import { type Ort, eintragHtml, formelHtml, textHtml } from "./formel.ts";
 import type { Feldsicht, Geraet, Sicht, Taste } from "./geraet.ts";
 import { MODI } from "./menues.ts";
 import { type Tapete, tapeteSvg, weichesBild } from "./tapete.ts";
 import { type Feld, TASTEN } from "./tasten.ts";
+import { AB, AUF, REGLER, ZEICHEN, ZURUECK, kaestchen } from "./zeichen.ts";
 
 export interface ModernWahl { hell: boolean; touch: boolean; glas?: Tapete }
 
 // --- Beschriftung der Tasten ---------------------------------------------------------------------------------
-const VOLL = '<b class="voll"></b>', LEER = '<b class="leer"></b>';
-const HAKEN = '<svg class="haken" viewBox="0 0 11 20" aria-hidden="true"><path d="M1 12l3-1.5 3.5 7.5L11 1"/></svg>';
-const br = (a: string, b: string): string => `<span class="tb">${a}<u></u>${b}</span>`;
-const wu = (s: string, n = ""): string => `<span class="tw">${n && `<small>${n}</small>`}${HAKEN}<span>${s}</span></span>`;
-const summe = (s: string): string => `<span class="ts"><span>${LEER}<em>${s}</em>${LEER}</span>${VOLL}</span>`;
-const SYMBOL: Record<string, string> = {
-  bruch: br(VOLL, LEER), gemischt: `${VOLL}${br(LEER, LEER)}`, wurzel: wu(VOLL), kubik: wu(LEER, "3"), nwurzel: wu(LEER, VOLL),
-  periode: `<span class="tp"><u></u>${VOLL}</span>`, log: `log<small>${VOLL}</small>${LEER}`, summe: summe("Σ"), produkt: summe("Π"), dms: "° ’ ”", pfeil: "←", sd: "S⇔D",
-  abc: '<span class="abc">a<sup>b</sup>/<sub>c</sub>⇔<sup>d</sup>/<sub>c</sub></span>', exp: "×10<sup><i>x</i></sup>", mal: "×", durch: "÷", plus: "+", minus: "−", ist: "=",
-};
-function beschriftung(t: string): string {
-  if (t.startsWith("@")) return SYMBOL[t.slice(1)];
+function beschriftung(t: string, zweit = true): string {
+  if (t.startsWith("@")) return ZEICHEN[t.slice(1)];
   const kursiv = t.startsWith("*"), [grund, oben] = (kursiv ? t.slice(1) : t).split("^");
   // „x!“: nur der Buchstabe ist kursiv.
   const g = kursiv ? `<i>${grund[0]}</i>${grund.slice(1)}` : grund;
-  return g + (oben ? (oben === "#" ? `<sup>${VOLL}</sup>` : `<sup>${oben.replace("-", "−")}</sup>`) : "");
+  return g + (oben ? (oben === "#" ? kaestchen(zweit) : `<sup>${oben.replace("-", "−")}</sup>`) : "");
 }
 const PFEIL: [Taste, string, number, number, string][] = [
   ["oben", "Pfeil hoch", 38, 0, "M8 13V3M4 7l4-4 4 4"], ["links", "Pfeil links", 0, 38, "M13 8H3M7 4L3 8l4 4"],
@@ -36,13 +27,12 @@ function taste(k: Feld): string {
   const art = wort ? "wort" : !zahl ? "fn" : /^(del|ac|ans|exp)$/.test(k.t) ? "zahl kl" : "zahl";
   const oben = [shift && `<span class="sh">${beschriftung(shift)}</span>`, k.alpha && `<span class="al${k.blau === "[" ? " hex" : ""}">${beschriftung(k.alpha)}</span>`,
     k.blau && k.blau !== "[" && `<span class="bn">${k.blau}</span>`].filter(Boolean).join("");
-  const haupt = wort ?? beschriftung(k.text);
+  const haupt = wort ?? beschriftung(k.text, false);
   return `<div class="platz p-${k.t}"><div class="oben">${oben}</div><button type="button" tabindex="-1" class="taste ${art} ${k.art === "gelb" ? "gelb" : ""} t-${k.t}${shift ? " hs" : ""}${k.alpha ? " ha" : ""}" data-t="${k.t}" aria-label="${k.name}">` +
     `<span class="h">${haupt}</span>${shift ? `<span class="zs" aria-hidden="true">${beschriftung(shift)}</span>` : ""}${k.alpha ? `<span class="za" aria-hidden="true">${beschriftung(k.alpha)}</span>` : ""}</button></div>`;
 }
 const pfeile = `<div class="kreuz">${PFEIL.map(([t, n, x, y, d]) => `<button type="button" tabindex="-1" class="taste pfeil" style="left:${x}px;top:calc(var(--kh)*${y / 38})" data-t="${t}" aria-label="${n}"><svg width="20" height="20" viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg></button>`).join("")}</div>`;
-const FUNKTION = TASTEN.filter((k) => k.art === "rund" || k.art === "funktion"), ZAHL = TASTEN.filter((k) => k.art === "zahl" || k.art === "gelb");
-const REGLER = '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>';
+const STEUER = TASTEN.filter((k) => k.art === "rund" || (k.art === "funktion" && k.y < 1000)), FUNKTION = TASTEN.filter((k) => k.art === "funktion" && k.y > 1000), ZAHL = TASTEN.filter((k) => k.art === "zahl" || k.art === "gelb");
 
 // --- Display -------------------------------------------------------------------------------------------------
 const ico = (b: string): string => `<svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">${b}</svg>`;
@@ -56,15 +46,17 @@ const KACHEL = [
 ];
 const MENUEZEICHEN = [..."123456789ABCDEFM", "𝑥"];
 const balken = (seite: number, n: number): string => (n > 1 ? `<span class="balken"><span style="top:${(seite * 100) / n}%;height:${100 / n}%"></span></span>` : "");
+/** Lage des Ausschnitts in einer längeren Tabelle. */
+const lage = (erste: number, sicht: number, n: number): string => (n > sicht ? `<span class="balken lage"><span style="top:${(Math.min(erste, n - sicht) * 100) / n}%;height:max(16px,${(sicht * 100) / n}%)"></span></span>` : "");
 const PLATZ = 178;
 
 function displayHtml(g: Geraet, s: Sicht, orte: Ort[]): string {
   const st = g.bild().status, chip = (t: string): string => `<span class="chip">${t}</span>`;
   const zusatz = [st.m && "M", st.sto && "STO", st.fix && "FIX", st.sci && "SCI", st.praefix && "E"].filter(Boolean).map((t) => `<span>${t}</span>`).join("");
-  const status = `<div class="status"><span class="w">${st.shift ? '<span class="chip s">S</span>' : st.alpha ? '<span class="chip a">A</span>' : ""}</span>${st.winkel ? chip(st.winkel) : ""}${zusatz}<span class="hz">${st.oben ? "▲" : ""}${st.unten ? "▼" : ""}</span></div>`;
+  const status = `<div class="status">${st.winkel ? chip(st.winkel) : ""}${zusatz}<span class="hz">${st.shift ? '<span class="chip s">S</span>' : st.alpha ? '<span class="chip a">A</span>' : ""}${st.oben ? AUF : ""}${st.unten ? AB : ""}</span></div>`;
   const feld = (f: Feldsicht): string => formelHtml(f.zeile, f.cur ? orte : undefined, f.cur);
   switch (s.art) {
-    case "aus": return "";
+    case "aus": return '<div class="aus">Ausgeschaltet<small>Mit ON einschalten</small></div>';
     case "haupt":
       return `${status}<div class="kacheln">${MODI.map((m, i) => `<div class="kachel${i === s.wahl ? " da" : ""}" data-z="${i}" role="button" aria-label="${i + 1}: ${m}">${KACHEL[i]}<small>${i + 1}</small></div>`).join("")}</div><div class="fuss">${s.wahl + 1}:${MODI[s.wahl]}</div>`;
     case "menue": {
@@ -74,7 +66,7 @@ function displayHtml(g: Geraet, s: Sicht, orte: Ort[]): string {
         const sp = p.some((t) => t.length > 9 && !t.startsWith("«")) ? 1 : s.spalten;
         return `<div class="seite">${kopf}<div style="display:grid;grid-template-columns:repeat(${sp},minmax(0,1fr))">${p.map((t, i) => `<div class="mz${s.klein ? " kl" : ""}${/^y=|\(𝑥\)/.test(t) ? " m" : ""}"${u === s.seite ? ` data-z="${i}" role="button"` : ""}><span class="nr">${textHtml(MENUEZEICHEN[i])}:</span><span>${eintragHtml(t)}</span></div>`).join("")}</div>${s.fuss ? `<div class="mz">${s.fuss}</div>` : ""}</div>`;
       };
-      return `<div class="fenster"><div class="streifen" style="transform:translateY(${-PLATZ * s.seite}px)">${s.seiten.map(seite).join("")}</div></div>${st.links ? '<button type="button" tabindex="-1" class="zurueck" data-zurueck aria-label="Zurück">◀</button>' : ""}${balken(s.seite, s.seiten.length)}`;
+      return `<div class="fenster"><div class="streifen" style="transform:translateY(${-PLATZ * s.seite}px)">${s.seiten.map(seite).join("")}</div></div>${st.links ? '<button type="button" tabindex="-1" class="zurueck" data-zurueck aria-label="Zurück">' + ZURUECK + '</button>' : ""}${balken(s.seite, s.seiten.length)}`;
     }
     case "text": {
       let n = 0;
@@ -86,28 +78,28 @@ function displayHtml(g: Geraet, s: Sicht, orte: Ort[]): string {
     case "kontrast": return `${status}<div class="mz">Kontrast</div><div class="hd"><div data-z="0" role="button"><span>Hell</span><span>◀</span></div><div data-z="1" role="button"><span>Dunkel</span><span>▶</span></div></div>`;
     case "speicher": return `<div class="speicher">${s.werte.map((w) => `<div>${textHtml(w.name!)}=${feld(w)}</div>`).join("")}</div>`;
     case "formular":
-      return `${status}<div class="ft">${s.titel}</div>${s.felder.slice(s.erste, s.erste + 3).map((f, i) => `<div class="fz${s.erste + i === s.wahl ? " da" : ""}" data-z="${i}"><span class="name">${textHtml(f.name!)}</span><span>:</span><span class="roll">${feld(f)}</span></div>`).join("")}`;
+      return `${status}<div class="ft">${s.titel}</div>${s.felder.slice(s.erste, s.erste + 3).map((f, i) => `<div class="fz${s.erste + i === s.wahl ? " da" : ""}" data-z="${i}"><span class="name">${textHtml(f.name!)}</span><span>:</span><span class="roll">${feld(f)}</span></div>`).join("")}${lage(s.erste, 3, s.felder.length)}`;
     case "rechnung": {
       const ein = `<div class="ein${s.linear ? " lin" : ""} roll">${s.vor ? textHtml(s.vor) : ""}${formelHtml(s.ein.zeile, s.abfrage ? undefined : orte, s.ein.cur)}</div>`;
       const unten = s.abfrage ? `<div class="abfrage roll">${textHtml(s.abfrage.name!)}=${feld(s.abfrage)}</div>`
         : s.ergebnis ? `<div class="erg roll${/class="(bruch|wurzel)"/.test(formelHtml(s.ergebnis)) ? " hoch" : s.ergebnis.length > 8 ? " lang" : ""}"><span>${formelHtml(s.ergebnis)}</span></div>` : s.hinweis ? `<div class="leise">${s.hinweis.map(textHtml).join("<br>")}</div>` : "";
       return `${status}${s.kopf ? `<div class="kopf">${s.kopf}</div>` : ""}${ein}${unten}`;
     }
-    case "werte": return `${status}${s.kopf ? `<div class="wk">${textHtml(s.kopf.replace(/[xy]/g, (c) => (c === "x" ? "𝑥" : "𝑦")))}</div>` : ""}${s.werte.map((w) => `<div class="wz"><span>${eintragHtml("§" + w.name)}</span><span>= ${feld(w)}</span></div>`).join("")}${st.links ? '<button type="button" tabindex="-1" class="zurueck" data-zurueck aria-label="Zurück">◀</button>' : ""}${balken(s.seite, s.seiten)}`;
+    case "werte": return `${status}${s.kopf ? `<div class="wk">${textHtml(s.kopf.replace(/[xy]/g, (c) => (c === "x" ? "𝑥" : "𝑦")))}</div>` : ""}${s.werte.map((w) => `<div class="wz"><span>${eintragHtml("§" + w.name)}</span><span>= ${feld(w)}</span></div>`).join("")}${st.links ? '<button type="button" tabindex="-1" class="zurueck" data-zurueck aria-label="Zurück">' + ZURUECK + '</button>' : ""}${balken(s.seite, s.seiten)}`;
     case "gitter": {
       const n = s.spalten.length, leer = Math.max(0, 3 - n), breit = (s.titel ? 1 : leer) as number;
       const tab = `<div class="gitter" style="grid-template-columns:${s.blatt ? 26 : 36}px repeat(${n + (s.titel ? 0 : breit)},minmax(0,1fr))"><div class="gk"></div>${s.spalten.map((k, i) => `<div class="gk${i === s.s ? " an" : ""}">${s.blatt ? k : textHtml(k.replace(/^[xy]$/, (c) => (c === "x" ? "𝑥" : "𝑦")))}</div>`).join("")}${s.titel ? "" : '<div class="gk"></div>'.repeat(breit)}` +
         s.zeilen.map((z, r) => `<div class="gk${r === s.z ? " an" : ""}">${z.nr}</div>${z.zellen.map((w, c) => `<div class="gz${r === s.z && c === s.s ? " da" : ""}" data-z="${r * n + c}">${w ? formelHtml(w) : ""}</div>`).join("")}${s.titel ? "" : '<div class="gz"></div>'.repeat(breit)}`).join("") + "</div>";
       const fuss = s.hinweis ? `<div class="gf links" data-z="${4 * n}" role="button">${s.hinweis}</div>` : `<div class="gf roll${s.unten?.cur || (s.blatt && s.unten?.zeile.some((k) => "c" in k && k.c === "=")) ? " links" : ""}">${s.unten ? `<span>${feld(s.unten)}</span>` : ""}</div>`;
-      return `${status}${s.titel ? `<div class="mt">${tab}<div>${s.titel.map(textHtml).join("<br>")}</div></div>` : tab}${fuss}`;
+      return `${status}${s.titel ? `<div class="mt">${tab}<div>${s.titel.map(textHtml).join("<br>")}</div></div>` : tab}${fuss}${lage(s.erste, 4, s.anzahl)}`;
     }
   }
 }
 
-export function baueModern(ziel: HTMLElement, g: Geraet, wahl: ModernWahl, druecke: (t: Taste) => void, geaendert: () => void, einstellungen: () => void): Oberflaeche {
+export function baueModern(ziel: HTMLElement, g: Geraet, wahl: ModernWahl, druecke: (t: Taste) => void, geaendert: () => void, einstellungen: () => void, kopiere: () => boolean): Oberflaeche {
   const ende = new AbortController(), signal = ende.signal, glas = wahl.glas;
-  ziel.innerHTML = `${glas ? `<div class="tapete" aria-hidden="true">${glas.foto ? `<img src="${glas.foto.bild.src}" alt="" decoding="sync"><span style="background:${glas.foto.schleier}"></span>` : tapeteSvg(glas)}</div>` : ""}<div class="modern${glas ? " glas" : ""}">${glas ? `<div class="linse"><img alt="" decoding="sync"></div>` : ""}<div class="kopfzeile"><span></span><button type="button" class="regler" aria-label="App-Einstellungen">${REGLER}</button></div>` +
-    `<div class="display${wahl.touch ? " touch" : ""}" aria-live="off"></div><div class="tastenfeld"><div class="sechs">${FUNKTION.map(taste).join("")}${pfeile}</div><div class="fuenf">${ZAHL.map(taste).join("")}</div></div></div>`;
+  ziel.innerHTML = `${glas ? `<div class="tapete" aria-hidden="true">${glas.foto ? `<img src="${glas.foto.bild.src}" alt="" decoding="sync"><span style="background:${glas.foto.schleier}"></span>` : tapeteSvg(glas)}</div>` : ""}<div class="modern${glas ? " glas" : ""}${glas?.foto ? " foto" : ""}">${glas ? `<div class="linse"><img alt="" decoding="sync"></div>` : ""}<div class="kopfzeile"><span></span><button type="button" class="regler" aria-label="App-Einstellungen">${REGLER}</button></div>` +
+    `<div class="display${wahl.touch ? " touch" : ""}" aria-live="off"></div><div class="tastenfeld"><div class="steuer">${STEUER.map(taste).join("")}${pfeile}</div><div class="tasten2"><div class="sechs">${FUNKTION.map(taste).join("")}</div><div class="fuenf">${ZAHL.map(taste).join("")}</div></div></div></div>`;
   const m = ziel.querySelector<HTMLElement>(".modern")!, display = m.querySelector<HTMLElement>(".display")!, titel = m.querySelector(".kopfzeile span")!;
   m.querySelector(".regler")!.addEventListener("click", einstellungen, { signal });
   let orte: Ort[] = [], griff = false, vorher: { schluessel: string; seite: number; nr: number } = { schluessel: "", seite: 0, nr: -1 };
@@ -117,7 +109,9 @@ export function baueModern(ziel: HTMLElement, g: Geraet, wahl: ModernWahl, druec
     const s = g.sicht(), b = g.bild();
     orte = [];
     display.innerHTML = displayHtml(g, s, orte);
+    // Kontrast: heller blendet alles etwas ab, dunkler kräftigt Striche und graue Schrift.
     display.style.opacity = b.an ? `${Math.min(1, 1 + 0.09 * b.kontrast)}` : "1";
+    display.style.setProperty("--kk", `${b.an ? Math.max(0, b.kontrast) : 0}`);
     display.dataset.art = s.art;
     display.classList.toggle("griff", griff);
     display.classList.toggle("kleinschrift", g.kleineSchrift);
@@ -130,7 +124,7 @@ export function baueModern(ziel: HTMLElement, g: Geraet, wahl: ModernWahl, druec
     display.classList.remove("mehr", "davor");
     if (erg && innen) {
       const passt = Math.min(1, erg.clientWidth / innen.offsetWidth, erg.classList.contains("erg") ? hoehe(erg) / innen.offsetHeight : 1);
-      if (passt < 1) erg.style.fontSize = `${parseFloat(getComputedStyle(erg).fontSize) * Math.max(0.55, passt * 0.985)}px`;
+      if (passt < 1) erg.style.fontSize = `${parseFloat(getComputedStyle(erg).fontSize) * Math.max(s.art === "rechnung" && s.kopf ? 0.36 : 0.55, passt * 0.985)}px`;
       if (g.rolle >= 0) erg.scrollLeft = g.rolle * (erg.scrollWidth - erg.clientWidth);
       display.classList.toggle("mehr", erg.scrollLeft < erg.scrollWidth - erg.clientWidth - 2);
       display.classList.toggle("davor", erg.scrollLeft > 2);
@@ -139,8 +133,23 @@ export function baueModern(ziel: HTMLElement, g: Geraet, wahl: ModernWahl, druec
     if (c && roll) {
       const r = roll.getBoundingClientRect(), q = c.getBoundingClientRect(), f = r.width / roll.offsetWidth || 1;
       if (q.right > r.right - 6) roll.scrollLeft += (q.right - r.right) / f + 30;
-      if (q.bottom > r.bottom) roll.scrollTop += (q.bottom - r.bottom) / f + 4;
-      if (q.top < r.top) roll.scrollTop += (q.top - r.top) / f - 4;
+      // Einfache Zeilen rollen um ganze Zeilen, sonst stünde oben eine angeschnittene.
+      const zeile = roll.classList.contains("lin") ? parseFloat(getComputedStyle(roll).lineHeight) : 1, um = (px: number): number => Math.sign(px) * Math.ceil(Math.abs(px) / zeile) * zeile;
+      if (q.bottom > r.bottom) roll.scrollTop += um((q.bottom - r.bottom) / f + (zeile > 1 ? 0 : 4));
+      if (q.top < r.top) roll.scrollTop += um((q.top - r.top) / f - (zeile > 1 ? 0 : 4));
+    }
+    if (c && griff) {
+      // Der Griff liegt über dem Display, damit ihn die Zeile nicht abschneidet.
+      const q = c.getBoundingClientRect(), d = display.getBoundingClientRect(), f = d.width / display.offsetWidth || 1, k = document.createElement("span");
+      k.className = "griffpunkt";
+      k.style.translate = `${(q.left + q.width / 2 - d.left) / f - 9}px ${Math.min((q.bottom - d.top) / f - 1, display.clientHeight - 20)}px`;
+      display.append(k);
+    }
+    for (const e of display.querySelectorAll<HTMLElement>(".roll")) {
+      e.classList.toggle("weiter-l", e.scrollLeft > 2);
+      e.classList.toggle("weiter-r", e.scrollLeft < e.scrollWidth - e.clientWidth - 2);
+      e.classList.toggle("weiter-o", e.scrollTop > 2);
+      e.classList.toggle("weiter-u", e.scrollTop < e.scrollHeight - e.clientHeight - 5);
     }
     if (s.art === "menue") {
       const schluessel = JSON.stringify(s.seiten), streifen = display.querySelector<HTMLElement>(".streifen")!;
@@ -156,7 +165,7 @@ export function baueModern(ziel: HTMLElement, g: Geraet, wahl: ModernWahl, druec
   const hoehe = (e: HTMLElement): number => display.clientHeight - 10 - Math.max(26, (e.previousElementSibling as HTMLElement).offsetTop + Math.min((e.previousElementSibling as HTMLElement).offsetHeight, 40));
 
   // --- Berühren ------------------------------------------------------------------------------------------------
-  let start: { x: number; y: number; nr: number } | undefined, zieht: "" | "cursor" | "hoch" | "quer" = "", zug = 0, rest = 0;
+  let start: { x: number; y: number; nr: number } | undefined, zieht: "" | "cursor" | "hoch" | "quer" | "rolle" = "", rollt: { e: HTMLElement; x: number; y: number } | undefined, zug = 0, rest = 0;
   const cursorZu = (x: number, y: number): boolean => {
     let nah: Ort | undefined, weit = Infinity;
     for (const e of display.querySelectorAll<HTMLElement>("[data-i]")) {
@@ -170,6 +179,13 @@ export function baueModern(ziel: HTMLElement, g: Geraet, wahl: ModernWahl, druec
       }
     }
     return !!nah && g.setzeCursorAn(nah.zeile, nah.i);
+  };
+  /** Steht schon ein Ergebnis da, zählt nur ein Tipp auf die Rechnung selbst: Sonst wäre es nach einem Tipp daneben weg. */
+  const nahe = (x: number, y: number): boolean => {
+    const e = display.querySelector<HTMLElement>(".ein"), alle = e && display.querySelector(".erg") ? [...e.children].map((q) => q.getBoundingClientRect()) : [];
+    if (!e || !alle.length) return true;
+    const r = e.getBoundingClientRect(), rand = 24;
+    return y > r.top - rand && y < r.bottom + rand / 2 && x < Math.max(...alle.map((q) => q.right)) + 2 * rand;
   };
   const fertig = (): void => { male(); geaendert(); };
   if (wahl.touch) {
@@ -187,7 +203,19 @@ export function baueModern(ziel: HTMLElement, g: Geraet, wahl: ModernWahl, druec
       if (!zieht) {
         if (Math.hypot(dx, dy) < 8) return;
         display.querySelector(".an-getippt")?.classList.remove("an-getippt");
-        zieht = Math.abs(dx) > Math.abs(dy) ? (display.querySelector(".cursor") ? "cursor" : "quer") : "hoch";
+        const quer = Math.abs(dx) > Math.abs(dy), ein = (e.target as Element === display ? document.elementsFromPoint(start.x, start.y) : [e.target as Element]).map((q) => q.closest<HTMLElement>(".ein")).find(Boolean);
+        zieht = quer ? (display.querySelector(".cursor") ? "cursor" : "quer") : "hoch";
+        // Eine lange Rechnung über dem Ergebnis lässt sich unter dem Finger verschieben.
+        if (ein && zieht !== "cursor" && (quer ? ein.scrollWidth - ein.clientWidth > 2 : ein.scrollHeight - ein.clientHeight > 5)) { zieht = "rolle"; rollt = { e: ein, x: ein.scrollLeft, y: ein.scrollTop }; }
+      }
+      if (zieht === "rolle" && rollt) {
+        const q = rollt.e;
+        q.scrollTo(rollt.x - dx / mass, rollt.y - dy / mass);
+        q.classList.toggle("weiter-l", q.scrollLeft > 2);
+        q.classList.toggle("weiter-r", q.scrollLeft < q.scrollWidth - q.clientWidth - 2);
+        q.classList.toggle("weiter-o", q.scrollTop > 2);
+        q.classList.toggle("weiter-u", q.scrollTop < q.scrollHeight - q.clientHeight - 5);
+        return;
       }
       if (zieht === "cursor") { griff = true; if (cursorZu(e.clientX, start.y)) male(); return; }
       const menue = display.querySelector<HTMLElement>(".streifen");
@@ -209,6 +237,7 @@ export function baueModern(ziel: HTMLElement, g: Geraet, wahl: ModernWahl, druec
       if (!start || start.nr !== e.pointerId) return;
       start = undefined;
       const art = zieht;
+      if (art === "rolle") return;
       if (art === "hoch" && display.querySelector(".streifen")) {
         if (Math.abs(zug) > 36) g.scrolle(0, zug < 0 ? 1 : -1);
         fertig(); zug = 0;
@@ -220,7 +249,7 @@ export function baueModern(ziel: HTMLElement, g: Geraet, wahl: ModernWahl, druec
       const z = ziele.map((q) => q.closest<HTMLElement>("[data-z]")).find(Boolean), ergebnis = ziele.some((q) => q.closest(".erg"));
       const aktiv = z?.classList.contains("fz") && z.classList.contains("da") && z.querySelector(".cursor");
       if (z && !aktiv) g.beruehre(Number(z.dataset.z));
-      else if (!ergebnis && cursorZu(e.clientX, e.clientY)) griff = true;
+      else if (!ergebnis && nahe(e.clientX, e.clientY) && cursorZu(e.clientX, e.clientY)) griff = true;
       else if (g.ziele().length === 1) g.beruehre(0);
       fertig();
     };
@@ -237,19 +266,24 @@ export function baueModern(ziel: HTMLElement, g: Geraet, wahl: ModernWahl, druec
       fertig();
     }, { signal, passive: false });
   }
+  verbindeDauerdruck(display, kopiere, signal);
   verbindeTasten(m.querySelector(".tastenfeld")!, (t) => { griff = false; druecke(t); }, signal);
 
   // --- Größe: erst die Tastenhöhe anpassen, dann alles verkleinern ------------------------------------------------
   const linse = m.querySelector<HTMLElement>(".linse");
   let bildmass = "";
   const passe = (): void => {
-    const b = ziel.clientWidth, h = ziel.clientHeight, fest = 274, voll = Math.min(b / 390, 1.45);
-    const th = Math.max(36, Math.min(48, Math.floor((h / voll - fest) / 9) - 15)), noetig = fest + 9 * (15 + th), f = Math.min(voll, h / noetig);
-    const mehr = Math.max(0, Math.min(70, h / f - noetig));
+    // Am quer gehaltenen Handy stehen Display und Steuertasten links, die übrigen Reihen rechts daneben.
+    const b = ziel.clientWidth, h = ziel.clientHeight, quer = b > 1.3 * h && h < 560, breite = quer ? 756 : 390;
+    const reihen = quer ? 7 : 9, fest = quer ? 26 : 274, voll = Math.min(b / breite, 1.45);
+    const th = Math.max(quer ? 31 : 36, Math.min(48, Math.floor((h / voll - fest) / reihen) - 15)), noetig = fest + reihen * (15 + th), f = Math.min(voll, h / noetig);
+    const mehr = quer ? noetig - 60 - 2 * (15 + th) - 196 : Math.max(0, Math.min(70, h / f - noetig));
+    m.classList.toggle("quer", quer);
     m.style.setProperty("--th", `${th}px`);
+    m.style.setProperty("--kl", `${Math.max(11, Math.min(12.5, 10 / f))}px`); // Zweitbelegung auf kleinen Handys nicht mitschrumpfen lassen
     m.style.setProperty("--kh", `${th - 6}px`); // Abstand der runden Pfeile, damit sie in zwei Tastenreihen passen
     m.style.setProperty("--dh", `${196 + mehr}px`);
-    m.style.height = `${noetig + mehr}px`;
+    m.style.height = `${quer ? noetig : noetig + mehr}px`;
     m.style.transform = `translate(-50%,-50%) scale(${f})`;
     if (linse && glas) {
       // Glas: weichgezeichnetes, leicht versetztes Abbild des Hintergrunds, auf die Tasten zugeschnitten. Einmal gezeichnet, daher schnell.

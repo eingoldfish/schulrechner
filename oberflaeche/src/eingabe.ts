@@ -8,18 +8,22 @@ const LINEAR: Partial<Record<Vorlage, string>> = {
   bruch: "⌟", gemischt: "⌟", wurzel: "√(", kubik: "³√(", nwurzel: "ˣ√(", hoch: "^(", log: "log(", summe: "Σ(", produkt: "Π(", abs: "Abs(",
 };
 
+export interface Eingabestand { zeile: Zeile; weg: number[] }
 export class Eingabe {
   zeile: Zeile;
   cur: Cursor;
   ins = false;
   readonly linear: boolean;
-  private rueck?: { zeile: Zeile; weg: number[] };
+  private rueck?: Eingabestand;
 
   constructor(linear: boolean, zeile: Zeile = []) {
     this.linear = linear;
     this.zeile = zeile;
     this.cur = { zeile, i: zeile.length };
   }
+  /** Zeile und Cursor als einfache Daten, zum Speichern. */
+  sichere(): Eingabestand { return { zeile: this.zeile, weg: this.weg() }; }
+  static aus(linear: boolean, s: Eingabestand): Eingabe { const e = new Eingabe(linear, s.zeile); e.folge(s.weg); return e; }
   get leer(): boolean { return this.zeile.length === 0; }
 
   schreibe(e: Zeichen): void {
@@ -87,9 +91,12 @@ export class Eingabe {
     if (!alt) return;
     this.merke();
     this.zeile = alt.zeile;
+    this.folge(alt.weg);
+  }
+  private folge(weg: number[]): void {
     let z = this.zeile, i = 0;
-    for (; i + 2 < alt.weg.length; i += 2) z = (z[alt.weg[i]] as Vorlagenknoten).f[alt.weg[i + 1]];
-    this.cur = { zeile: z, i: alt.weg[i] };
+    for (; i + 2 < weg.length; i += 2) z = (z[weg[i]] as Vorlagenknoten).f[weg[i + 1]];
+    this.cur = { zeile: z, i: weg[i] };
   }
   private merke(): void { this.rueck = { zeile: kopie(this.zeile), weg: this.weg() }; }
   /** Weg zum Cursor als Zahlenfolge, damit er in einer Kopie wiedergefunden wird. */

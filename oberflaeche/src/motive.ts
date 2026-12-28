@@ -37,9 +37,24 @@ export function motiv(id: string, hell: boolean): Tapete {
   const m = MOTIVE.find((q) => q.id === id) ?? MOTIVE[0];
   return { farben: hell ? m.hell : m.dunkel, pfade: m.pfade };
 }
+/** So dicht muss der Schleier sein, damit Schrift auch über den hellsten (oder im hellen Aussehen dunkelsten) Stellen des Fotos lesbar bleibt. */
+function deckung(bild: HTMLImageElement, hell: boolean): number {
+  const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!, n = 16;
+  c.canvas.width = c.canvas.height = n;
+  c.drawImage(bild, 0, 0, n, n);
+  const d = c.getImageData(0, 0, n, n).data, linear = (w: number): number => ((w /= 255) <= 0.04045 ? w / 12.92 : ((w + 0.055) / 1.055) ** 2.4);
+  const [r, g, b] = hell ? [255, 255, 255] : [10, 16, 24], taste = hell ? 0 : 0.17; // im Dunkeln hellt die Zifferntaste den Grund noch auf
+  const leucht = (i: number, a: number): number => [r, g, b].reduce((s, f, k) => s + [0.2126, 0.7152, 0.0722][k] * linear((d[i + k] * (1 - a) + f * a) * (1 - taste) + 255 * taste), 0);
+  for (let a = hell ? 0.62 : 0.58; a < 0.84; a += 0.02) {
+    const l = Array.from({ length: n * n }, (_, i) => leucht(4 * i, a)).sort((p, q) => p - q);
+    // Weiße Schrift braucht höchstens 0,18 Leuchtdichte für 4,5 : 1, die graue im Hellen mindestens 0,42.
+    if (hell ? l[Math.floor(n * n * 0.08)] >= 0.42 : l[Math.floor(n * n * 0.92)] <= 0.18) return Math.round(a * 100) / 100;
+  }
+  return 0.84;
+}
 /** Ein eigenes Foto als Tapete. Der Grund, auch für die Statusleiste des Handys, ist die mittlere Farbe am oberen Rand. */
 export function fototapete(bild: HTMLImageElement, hell: boolean): Tapete {
-  const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!, schleier = hell ? "rgba(255,255,255,.62)" : "rgba(10,16,24,.58)";
+  const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!, schleier = `rgba(${hell ? "255,255,255" : "10,16,24"},${deckung(bild, hell)})`;
   c.canvas.width = c.canvas.height = 8;
   c.drawImage(bild, 0, 0, bild.naturalWidth, bild.naturalHeight / 12, 0, 0, 8, 8);
   c.fillStyle = schleier;

@@ -19,6 +19,7 @@ const html = readFileSync("src/seite.html", "utf8")
   .replace("/*PLEX5*/", () => b("plex-500")).replace("/*PLEX6*/", () => b("plex-600")).replace("/*PLEXG*/", () => b("plex-greek-500"))
   .replace("/*STIX*/", () => b("stix-400")).replace("/*STIXI*/", () => b("stix-400i")).replace("/*STIXG*/", () => b("stix-greek-400"))
   .replace("<!--ABWEICHUNGEN-->", () => absaetze("../rechenkern/ABWEICHUNGEN.md") + absaetze("ABWEICHUNGEN.md"))
+  .replace("<!--FASSUNG-->", () => JSON.parse(readFileSync("package.json", "utf8")).version)
   .replace("/*CODE*/", () => r.outputFiles[0].text.replace(/<\/script/g, "<\\/script"));
 mkdirSync("dist", { recursive: true });
 writeFileSync("dist/index.html", html);

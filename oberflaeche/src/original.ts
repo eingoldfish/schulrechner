@@ -1,10 +1,10 @@
 /** Oberfläche „Original“: Gehäuse und Tasten als SVG, das Display als Punktraster darüber. */
 import { type Status, type Taste, BREITE, Geraet, HOEHE } from "./geraet.ts";
-import { type Oberflaeche, verbindeTasten } from "./bedienung.ts";
+import { type Oberflaeche, verbindeDauerdruck, verbindeTasten } from "./bedienung.ts";
 import { raster } from "./raster.ts";
 import { type Feld, TASTEN } from "./tasten.ts";
 
-const GELB = "#d8c23f", ROT = "#e0606b", BLAU = "#3d93d2", WEISS = "#f2f1ea";
+const GELB = "#d8c23f", ROT = "#ef7f89", BLAU = "#62b2ea", WEISS = "#f2f1ea";
 const HOCH = 2130;
 
 /** Beschriftung: "*" schräg, "^" hochgestellt, "#" gefülltes Kästchen, "@" gezeichnetes Symbol. */
@@ -117,6 +117,8 @@ const SYMBOLE: [keyof Status | "D" | "R" | "G" | "sonne" | "e" | "i" | "w" | "p"
 })();
 
 const KORPUS = `M130 34Q500 -14 870 34Q962 48 968 140L988 700Q1000 1300 992 1980Q988 2094 880 2106Q500 2140 120 2106Q12 2094 8 1980Q0 1300 12 700L32 140Q38 48 130 34Z`;
+/** Tippflächen des Steuerkreuzes: vier Viertel, die bis an die Nachbartasten reichen und deutlich größer sind als die Pfeile. */
+const FLAECHE: Partial<Record<Taste, string>> = { oben: "M504 857L312 722H696Z", unten: "M504 857L312 1000H696Z", links: "M504 857L312 722V1000Z", rechts: "M504 857L696 722V1000Z" };
 function gehaeuse(): string {
   const l = (x: number, t: string, f: string): string => schrift(t, x, 719, 35, f);
   return `<svg viewBox="0 0 1000 ${HOCH}" aria-label="Taschenrechner">
@@ -144,7 +146,7 @@ function gehaeuse(): string {
 ${l(116, "SHIFT", GELB)}${l(253, "ALPHA", ROT)}${l(694, "MENU", WEISS)}${l(790, "SETUP", GELB)}${l(887, "ON", WEISS)}
 <path d="M326 857C340 806 438 738 504 738C570 738 668 806 682 857C668 908 570 976 504 976C438 976 340 908 326 857Z" fill="#17181a" stroke="#5b5c60" stroke-width="4"/>
 <path d="M452 836Q504 806 556 836L570 857L556 878Q504 908 452 878L438 857Z" fill="#46474a"/>
-${PFEILE.map(([t, n, d]) => `<g class="taste" data-t="${t}" role="button" aria-label="${n}"><g class="kappe"><path d="${d}" fill="url(#kreuz)" stroke="#060607" stroke-width="4" stroke-linejoin="round"/></g></g>`).join("")}
+${PFEILE.map(([t, n, d]) => `<g class="taste" data-t="${t}" role="button" aria-label="${n}"><path d="${FLAECHE[t]}" fill="transparent"/><g class="kappe"><path d="${d}" fill="url(#kreuz)" stroke="#060607" stroke-width="4" stroke-linejoin="round"/></g></g>`).join("")}
 ${TASTEN.map(beschriftung).join("")}${TASTEN.map(taste).join("")}</svg>`;
 }
 
@@ -165,13 +167,30 @@ const HELL: Record<string, string> = {
 };
 const zeichneGehaeuse = (hell: boolean): string => (hell ? gehaeuse().replace(/#[0-9a-f]{6}\b/g, (f) => HELL[f] ?? f) : gehaeuse());
 
-export function baueOriginal(ziel: HTMLElement, g: Geraet, hell: boolean, druecke: (t: Taste) => void): Oberflaeche {
+export function baueOriginal(ziel: HTMLElement, g: Geraet, hell: boolean, druecke: (t: Taste) => void, kopiere: () => boolean): Oberflaeche {
   const ende = new AbortController(), signal = ende.signal;
   ziel.innerHTML = `<div class="geraet"><div class="huelle"></div><canvas role="img" aria-label="Display"></canvas></div>`;
   const huelle = ziel.firstElementChild as HTMLElement;
   const flaeche = huelle.querySelector("canvas")!;
   const c = flaeche.getContext("2d")!;
   huelle.querySelector(".huelle")!.innerHTML = zeichneGehaeuse(hell);
+  /**
+   * Quer gehaltenes Handy: Ein ganzes Gehäuse wäre daumenbreit. Dann steht die obere Hälfte links, die untere rechts,
+   * beide zeigen denselben Aufbau durch einen anderen Ausschnitt.
+   */
+  const SCHNITT = 1022;
+  const teile = (quer: boolean): void => {
+    if (huelle.classList.contains("quer") === quer) return;
+    huelle.classList.toggle("quer", quer);
+    huelle.querySelector(".unten")?.remove();
+    const oben = huelle.querySelector("svg")!;
+    oben.setAttribute("viewBox", quer ? `0 ${2 * SCHNITT - HOCH} 1000 ${HOCH - SCHNITT}` : `0 0 1000 ${HOCH}`);
+    if (!quer) return;
+    const unten = document.createElement("div");
+    unten.className = "huelle unten";
+    unten.innerHTML = zeichneGehaeuse(hell).replace(`viewBox="0 0 1000 ${HOCH}"`, `viewBox="0 ${SCHNITT} 1000 ${HOCH - SCHNITT}"`);
+    huelle.append(unten);
+  };
   const symbole = new Map([...huelle.querySelectorAll<SVGGElement>("[data-s]")].map((e) => [e.dataset.s!, e]));
   let cursorAn = true, blinkt = 0;
   /**
@@ -217,21 +236,23 @@ export function baueOriginal(ziel: HTMLElement, g: Geraet, hell: boolean, drueck
   /** Nach einem Tastendruck steht der Cursor erst einmal sichtbar da. */
   const wach = (): void => { cursorAn = true; clearInterval(blinkt); blinkt = 0; };
   const passe = (): void => {
-    const b = huelle.clientWidth, d = devicePixelRatio || 1;
+    teile(ziel.clientWidth > 1.3 * ziel.clientHeight && ziel.clientHeight < 560);
+    const b = huelle.querySelector(".huelle")!.clientWidth, d = devicePixelRatio || 1, auf = huelle.classList.contains("quer") ? (HOCH - 2 * SCHNITT) / 1000 : 0;
     const punkt = (b * 0.77 * d) / BREITE;
     ax = achse(BREITE, punkt); ay = achse(HOEHE, punkt);
     flaeche.width = ax.nr.length; flaeche.height = ay.nr.length;
     const w = flaeche.width / d, h = flaeche.height / d;
     Object.assign(flaeche.style, {
       width: `${w}px`, height: `${h}px`,
-      left: `${Math.round((b * 0.5 - w / 2) * d) / d}px`, top: `${Math.round((b * 0.459 - h / 2) * d) / d}px`,
+      left: `${Math.round((b * 0.5 - w / 2) * d) / d}px`, top: `${Math.round((b * (0.459 + auf) - h / 2) * d) / d}px`,
     });
     male();
   };
 
+  verbindeDauerdruck(flaeche, kopiere, signal);
   verbindeTasten(huelle, (t) => { wach(); druecke(t); }, signal);
   const groesse = new ResizeObserver(passe);
-  groesse.observe(huelle);
+  groesse.observe(ziel);
   passe();
   return { male, weg: () => { ende.abort(); groesse.disconnect(); clearInterval(blinkt); } };
 }

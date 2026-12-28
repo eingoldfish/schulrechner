@@ -7,6 +7,8 @@
  */
 export class Rechenfehler extends Error {
   readonly art: "Mathem. Fehler" | "Syntaxfehler" | "Argumentfehler";
+  /** Textstelle des Fehlers in der Eingabe, damit "Gehe zu" den Cursor dorthin setzen kann. */
+  stelle?: number;
   constructor(art: "Mathem. Fehler" | "Syntaxfehler" | "Argumentfehler") {
     super(art);
     this.art = art;

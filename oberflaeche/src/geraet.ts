@@ -10,11 +10,12 @@ import {
 } from "../../rechenkern/src/index.ts";
 import { rundeStellen } from "../../rechenkern/src/rechnen.ts";
 import { type Zeile, PRAEFIXE, alsText, ausErgebnis, istVorlage, kerntext, kopie, mitKlammern } from "./ausdruck.ts";
-import { Eingabe, type Zeichen, linksVon } from "./eingabe.ts";
+import { Eingabe, type Eingabestand, type Zeichen, linksVon } from "./eingabe.ts";
 import {
   BEREICHE, EINHEIT_SEITEN, HYPERBEL, KONST_SEITEN, MODI, PRAEFIX_ZEICHEN, TYPEN, VERGLEICHE, WINKELZEICHEN, konstanten, seiten,
   umrechnungen,
 } from "./menues.ts";
+import { klartext } from "./klartext.ts";
 import { type Befehl, type Cursor, type Kasten, marke, setze, text, zellen } from "./satz.ts";
 
 export const BREITE = 192, HOEHE = 63;
@@ -52,7 +53,7 @@ export type Sicht =
   | { art: "formular"; titel: string; felder: Feldsicht[]; wahl: number; erste: number }
   | { art: "rechnung"; kopf?: string; vor?: string; ein: Feldsicht; linear: boolean; ergebnis?: Zeile; hinweis?: string[]; abfrage?: Feldsicht; ergebnisNr: number }
   | { art: "werte"; kopf?: string; werte: Feldsicht[]; seite: number; seiten: number }
-  | { art: "gitter"; blatt: boolean; spalten: string[]; titel?: string[]; zeilen: { nr: number; zellen: (Zeile | undefined)[] }[]; z: number; s: number; unten?: Feldsicht; hinweis?: string };
+  | { art: "gitter"; erste: number; anzahl: number; blatt: boolean; spalten: string[]; titel?: string[]; zeilen: { nr: number; zellen: (Zeile | undefined)[] }[]; z: number; s: number; unten?: Feldsicht; hinweis?: string };
 
 const v = (n: Extract<Zeichen, object>["v"], vor?: string[]): Zeichen => ({ v: n, vor });
 /** Was eine Taste schreibt: ohne, mit SHIFT, mit ALPHA. */
@@ -121,6 +122,24 @@ interface Blattstand {
   einfuegen?: { schneiden: boolean; von: string };
 }
 
+/** Was über einen Neustart der App hinweg weitergeht, ohne Werte, die sich neu berechnen lassen. */
+interface Arbeit {
+  ansicht?: Ansicht["art"]; n: 0 | 1; ein: Eingabestand; ergebnis?: Ergebnis; verlauf: Verlauf[]; stelle: number;
+  gitter?: { z: number; s: number; erste: number; neu?: Eingabestand };
+  basis?: Basis; basisWert?: number; basisAns?: number; stat?: { typ: number; x: Wert[]; y: Wert[]; h: Wert[] };
+  blatt?: { zellen: ReturnType<Tabelle["inhalt"]>; s: number; z: number; es: number; ez: number; neu?: Eingabestand };
+  funktionen?: Eingabestand[]; bereich?: Wert[];
+  formular?: Formularstand; verteilung?: { name: string; liste?: Wert[]; formular?: Formularstand };
+  abfrage?: { namen: string[]; n: number; neu?: Eingabestand };
+}
+interface Formularstand { wahl: number; erste: number; felder: { wert: Wert; neu?: Eingabestand }[] }
+const sichereFormular = (f: Formular): Formularstand => ({ wahl: f.wahl, erste: f.erste, felder: f.felder.map((q) => ({ wert: q.wert, neu: q.neu?.sichere() })) });
+function fuelleFormular(f: Formular, s: Formularstand): void {
+  if (s.felder.length !== f.felder.length) return;
+  f.wahl = s.wahl; f.erste = s.erste;
+  s.felder.forEach((q, i) => { f.felder[i].wert = q.wert; f.felder[i].neu = q.neu && Eingabe.aus(true, q.neu); });
+}
+
 const an = (k: Kasten, x: number, y: number): Befehl[] => k.l.map((b) => ({ ...b, x: b.x + x, y: b.y + y }));
 const gross = (s: string, x: number, zeile: number): Befehl[] => an(text(s), x, 13 + 16 * zeile);
 const klein = (s: string, x: number, zeile: number): Befehl[] => an(text(s, "klein"), x, 9 + 10 * zeile);
@@ -151,6 +170,8 @@ export class Geraet {
   private basisAns = 0;
   private stat: { typ: number; x: Wert[]; y: Wert[]; h: Wert[] } = { typ: 0, x: [], y: [], h: [] };
   private blatt: Blattstand = { t: new Tabelle(), s: 1, z: 1, es: 1, ez: 1 };
+  /** Gewählte Verteilung mit ihren Werten, damit sie einen Neustart übersteht. */
+  private verteilung?: { name: string; form?: Formular; liste?: { daten: Gitter; ks: Wert[] } };
   private funktionen: [Eingabe, Eingabe] = [new Eingabe(false), new Eingabe(false)];
   private bereich: Wert[] = [ausDez(dez("1")), ausDez(dez("5")), ausDez(dez("1"))];
 
@@ -159,9 +180,72 @@ export class Geraet {
   // --- Speichern über Neustarts hinweg -------------------------------------------------
   sichere(): string {
     return JSON.stringify(
-      { setup: this.r.setup, speicher: this.r.speicher, einst: this.einst, modus: this.modus },
+      { setup: this.r.setup, speicher: this.r.speicher, einst: this.einst, modus: this.modus, arbeit: this.arbeit() },
       (_, w) => (typeof w === "bigint" ? `${w}n` : w),
     );
+  }
+  /**
+   * Die angefangene Arbeit: Ein Handy beendet Apps im Hintergrund jederzeit, für den Benutzer war der Rechner aber nie aus.
+   * Nach OFF bleibt wie am Gerät nur, was `schalteEin()` stehen lässt.
+   */
+  private arbeit(): Arbeit | undefined {
+    if (!this.an) return undefined;
+    const a = UEBERLAGERT.has(this.ansicht.art) ? this.davor : this.ansicht, b = this.blatt, m = this.modus;
+    return {
+      ansicht: a?.art, n: a?.art === "funktion" ? a.n : 0, ein: this.ein.sichere(), ergebnis: this.ergebnis, verlauf: this.verlauf.slice(-60), stelle: this.stelle < 0 ? -1 : Math.max(-1, this.stelle - Math.max(0, this.verlauf.length - 60)),
+      ...(a?.art === "gitter" ? { gitter: { z: a.z, s: a.s, erste: a.erste, neu: a.neu?.sichere() } } : {}),
+      ...(m === "basis" ? { basis: this.basis, basisWert: this.basisWert, basisAns: this.basisAns } : {}),
+      ...(m === "statistik" ? { stat: this.stat } : {}),
+      ...(m === "blatt" ? { blatt: { zellen: b.t.inhalt(), s: b.s, z: b.z, es: b.es, ez: b.ez, neu: b.neu?.sichere() } } : {}),
+      ...(m === "tabellen" ? { funktionen: this.funktionen.map((e) => e.sichere()), bereich: this.bereich } : {}),
+      ...(m === "tabellen" && a?.art === "formular" ? { formular: sichereFormular(a) } : {}),
+      ...(m === "verteilung" && this.verteilung ? { verteilung: { name: this.verteilung.name, liste: this.verteilung.liste?.ks, formular: this.verteilung.form && sichereFormular(this.verteilung.form) } } : {}),
+      ...(this.abfrage ? { abfrage: { ...this.abfrage, neu: this.abfrage.neu?.sichere() } } : {}),
+    };
+  }
+  private setzeFort(o: Arbeit): void {
+    const linear = !this.math;
+    this.ein = Eingabe.aus(linear, o.ein);
+    this.ergebnis = o.ergebnis; this.verlauf = o.verlauf; this.stelle = o.stelle;
+    if (o.basis) { this.basis = o.basis; this.basisWert = o.basisWert; this.basisAns = o.basisAns ?? 0; }
+    if (o.stat) {
+      this.stat = o.stat;
+      if (o.ansicht === "gitter" || o.ansicht === "werte" || o.ansicht === "wert") this.zeigeDaten();
+      else if (o.ansicht === "rechnen" && o.stat.x.length) { this.davor = undefined; this.ansicht = { art: "rechnen" }; }
+    }
+    if (o.blatt) {
+      const { zellen, neu, ...ort } = o.blatt;
+      this.blatt.t.uebernimm(zellen);
+      Object.assign(this.blatt, ort, { neu: neu && Eingabe.aus(true, neu) });
+    }
+    if (o.funktionen && o.bereich) {
+      const f = o.funktionen.map((e) => Eingabe.aus(linear, e));
+      this.funktionen = [f[0], f[1]]; this.bereich = o.bereich;
+      const erste: Funktion = { art: "funktion", n: o.n };
+      this.ansicht = erste;
+      if (o.ansicht === "formular") {
+        this.zeigeBereich(erste);
+        if (o.formular) fuelleFormular(this.ansicht as unknown as Formular, o.formular);
+      }
+      if (o.ansicht === "gitter") this.zeigeWertetabelle(this.bereich);
+    }
+    if (o.verteilung) this.setzeVerteilungFort(o.verteilung, o.ansicht === "formular" || o.ansicht === "wert");
+    if (o.abfrage) this.abfrage = { ...o.abfrage, neu: o.abfrage.neu && Eingabe.aus(true, o.abfrage.neu) };
+    const a = this.ansicht;
+    if (o.gitter && a.art === "gitter" && o.gitter.z <= a.laenge()) Object.assign(a, o.gitter, { neu: o.gitter.neu && Eingabe.aus(true, o.gitter.neu) });
+  }
+  /** Öffnet die Verteilung über ihr Menü und trägt die alten Werte ein; Ergebnisse rechnet „=“ neu aus. */
+  private setzeVerteilungFort(o: NonNullable<Arbeit["verteilung"]>, imFormular: boolean): void {
+    const waehle = (text: string): void => { if (this.ansicht.art === "menue") this.ansicht.seiten.flat().find((p) => p.text === text)?.tun(); };
+    waehle(o.name);
+    waehle(o.liste ? "Liste" : "Variable");
+    const v = this.verteilung;
+    if (v?.liste && o.liste) {
+      const { daten } = v.liste;
+      o.liste.forEach((w, z) => daten.setze!(z, 0, w));
+      if (imFormular) daten.fertig!();
+    }
+    if (v?.form && o.formular) fuelleFormular(v.form, o.formular);
   }
   private lade(t: string): void {
     try {
@@ -170,6 +254,7 @@ export class Geraet {
       this.r.speicher = o.speicher ?? {};
       this.einst = { ...WERK, ...o.einst };
       this.starte(MODUS.includes(o.modus) ? o.modus : "rechnen");
+      if (o.arbeit) try { this.setzeFort(o.arbeit); } catch { this.verlauf = []; this.starte(this.modus); }
     } catch { /* Beschädigter Stand: mit Werkseinstellungen beginnen. */ }
   }
   /** Minuten ohne Tastendruck, nach denen sich das Gerät ausschaltet. */
@@ -263,6 +348,21 @@ export class Geraet {
   private kern(z: Zeile): string { return kerntext(z, this.r.setup.winkel, this.modus === "blatt"); }
 
   // --- Berühren: für den Touch-Schalter der modernen Variante. Das Original nutzt nichts davon ---------------------------------
+  /** Wo eingefügter Text landen würde, und in welcher Schreibweise; undefined, wenn gerade nichts einzugeben ist. */
+  get nimmtText(): "math" | "linear" | "basis" | undefined {
+    const a = this.ansicht;
+    if (!this.an || this.sto || this.bestaetige) return undefined;
+    switch (a.art) {
+      case "rechnen": return this.abfrage || this.ein.linear ? "linear" : "math";
+      case "basis": return "basis";
+      case "funktion": return this.funktionen[a.n].linear ? "linear" : "math";
+      case "formular": case "fuellen": case "blatt": return "linear";
+      case "gitter": return a.setze ? "linear" : undefined;
+      default: return undefined;
+    }
+  }
+  /** Schaltet SHIFT oder ALPHA gezielt ein oder ohne Angabe aus; die Tasten selbst würden umschalten. */
+  belege(t?: "shift" | "alpha"): void { this.shift = t === "shift"; this.alpha = t === "alpha"; }
   /** Alles, was sich gerade direkt wählen lässt. Der Zurück-Pfeil der Untermenüs ist weiter die Taste „links“ (status.links). */
   ziele(): Ziel[] { return this.flaechen().map(({ tun: _, ...z }, nr) => ({ nr, ...z })); }
   /** Wählt ein Ziel aus `ziele()`. */
@@ -557,8 +657,18 @@ export class Geraet {
     const winkel = this.r.setup.winkel, t = this.kern(this.modus === "statistik" ? this.mitStatistik(z) : z);
     if (this.modus === "pruefen") return { fest: pruefe(this.r, t) ? "Wahr" : "Falsch", form: "math", schritt: 0 };
     const teile = t.split(":");
-    for (const s of teile.slice(0, -1)) this.r.rechne(s);
     const s = teile[teile.length - 1], setup = this.r.setup;
+    // Bei einem Fehler steht der Cursor nach "Gehe zu" an der fehlerhaften Stelle (Anleitung, Fehlermeldungen).
+    let ab = 0;
+    const amFehler = <T>(f: () => T): T => {
+      try { return f(); } catch (e) {
+        const x = alsText(z, winkel);
+        const o = e instanceof Rechenfehler && e.stelle !== undefined && x.text === t ? x.ort.get(ab + e.stelle) : undefined;
+        if (o && this.ein.zeile === z) this.ein.cur = { ...o };
+        throw e;
+      }
+    };
+    for (const v of teile.slice(0, -1)) { amFehler(() => this.r.rechne(v)); ab += v.length + 1; }
     const kreis = /^(Pol|Rec)\((.*?);(.*?)\)?$/.exec(s);
     if (kreis) {
       const [a, b] = [this.r.berechne(kreis[2]), this.r.berechne(kreis[3])];
@@ -567,7 +677,7 @@ export class Geraet {
       const [n, m] = kreis[1] === "Pol" ? ["r", "θ"] : ["𝑥", "𝑦"];
       return { fest: `${n}=${dezimal(x.w, setup)};${m}=${dezimal(y.w, setup)}`, form: "dezim", schritt: 0 };
     }
-    const q = this.r.rechne(s);
+    const q = amFehler(() => this.r.rechne(s));
     if (teile.length === 1 && t === alsText(z, winkel).text) this.ein = new Eingabe(this.ein.linear, mitKlammern(z, q.eingabe, winkel));
     if (q.rest) return { fest: `${zeige(q.rest.quotient, setup).text};R=${zeige(q.rest.rest, setup).text}`, wert: q.ergebnis, form: "math", schritt: 0 };
     const e: Ergebnis = { wert: q.ergebnis, form: q.ergebnis.grad ? "grad" : "math", schritt: 0 };
@@ -930,6 +1040,7 @@ export class Geraet {
 
   // --- Verteilungen --------------------------------------------------------------------------------------------
   private zeigeVerteilungen(): void {
+    this.verteilung = undefined;
     const ganz = (w: Wert): number => {
       if (w.w.e < 0 || w.w.m < 0n) throw new Rechenfehler("Mathem. Fehler");
       return Number(w.w.m) * 10 ** w.w.e;
@@ -938,10 +1049,12 @@ export class Geraet {
     const zurueck = (): void => this.zeigeVerteilungen();
     const formular = (titel: string, namen: string, vorgabe: string, fertig: (w: Wert[]) => void, ende: () => void): void => {
       this.davor = undefined;
-      this.ansicht = {
+      const form: Formular = {
         art: "formular", titel, wahl: 0, erste: 0, zurueck: ende, fertig,
         felder: namen.split(" ").map((name, i) => ({ name, wert: ausDez(dez(vorgabe.split(" ")[i])) })),
       };
+      this.verteilung = { name: titel, liste: this.verteilung?.liste, form };
+      this.ansicht = form;
     };
     const variable = (titel: string, namen: string, vorgabe: string, kopf: string, rechne: Rechne) => (): void => formular(titel, namen, vorgabe, (w) => {
       const f = this.ansicht, wert = rechne(w);
@@ -967,6 +1080,7 @@ export class Geraet {
         },
       };
       this.davor = undefined;
+      this.verteilung = { name, liste: { daten, ks } };
       this.ansicht = daten;
     };
     const direkt = (name: string, namen: string, vorgabe: string, kopf: string, rechne: Rechne): Punkt => ({ text: name, tun: variable(name, namen, vorgabe, kopf, rechne) });
@@ -1183,13 +1297,13 @@ export class Geraet {
       case "gitter": {
         const zeilen = [0, 1, 2, 3].map((i) => ({ nr: a.erste + i + 1, zellen: a.kopf.map((_, n) => { const w = a.hole(a.erste + i, n); return w === undefined ? undefined : wert(w, w === "FEHLER" ? undefined : kurzzeile(w.w, 6)); }) }));
         const w = a.hole(a.z, a.s);
-        return { art: "gitter", blatt: false, spalten: a.kopf, titel: a.titel, zeilen, z: a.z - a.erste, s: a.s, unten: a.neu ? feld(a.neu) : w ? { zeile: wert(w) } : undefined };
+        return { art: "gitter", erste: a.erste, anzahl: Math.min(a.laenge() + (a.setze ? 1 : 0), a.max), blatt: false, spalten: a.kopf, titel: a.titel, zeilen, z: a.z - a.erste, s: a.s, unten: a.neu ? feld(a.neu) : w ? { zeile: wert(w) } : undefined };
       }
       case "blatt": {
         const b = this.blatt, o = b.auswahl ?? b, hier = zelle(b.s, b.z), f = b.t.formel(hier), w = b.t.wert(hier), vier = [0, 1, 2, 3];
         const unten = b.neu ? feld(b.neu) : f && !this.einst.zellwert ? { zeile: blattzeile(f) } : w ? { zeile: wert(w, w === "ERROR" ? undefined : ausErgebnis(zeigeZelle(w, s))) } : undefined;
         return {
-          art: "gitter", blatt: true, spalten: vier.map((i) => String.fromCharCode(64 + b.es + i)), z: o.z - b.ez, s: o.s - b.es, unten,
+          art: "gitter", erste: b.ez - 1, anzahl: 45, blatt: true, spalten: vier.map((i) => String.fromCharCode(64 + b.es + i)), z: o.z - b.ez, s: o.s - b.es, unten,
           zeilen: vier.map((j) => ({ nr: b.ez + j, zellen: vier.map((i) => { const q = b.t.wert(zelle(b.es + i, b.ez + j)); return q ? wert(q, q === "ERROR" ? undefined : kurzzeile(q.w, 6)) : undefined; }) })),
           hinweis: b.auswahl ? "Einstellen:[=]" : b.einfuegen ? (b.einfuegen.schneiden ? "✂ Einfügen:[=]" : "Einfügen:[=]") : undefined,
         };
@@ -1204,13 +1318,19 @@ export class Geraet {
       }
     }
   }
-  /** Name des laufenden Modus für die Kopfzeile. */
+  /** Das angezeigte Ergebnis oder die markierte Zelle als einfacher Text, zum Kopieren und Vorlesen. */
+  ergebnistext(): string | undefined {
+    const s = this.sicht();
+    if (s.art === "rechnung" && s.ergebnis) return klartext(s.ergebnis);
+    return s.art === "gitter" && s.unten && !s.unten.cur ? klartext(s.unten.zeile) : undefined;
+  }
   /** Wie weit ein zu langes Ergebnis verschoben ist, 0 bis 1; −1 ohne Ergebnis oder wenn es ganz passt. */
   get rolle(): number {
     const weit = this.ergebnis ? setze(this.ergebnisZeile()).b - BREITE : 0;
     return weit > 0 ? Math.max(0, Math.min(1, this.rollE / weit)) : -1;
   }
   get kleineSchrift(): boolean { return this.einst.klein; }
+  /** Name des laufenden Modus für die Kopfzeile. */
   get modusname(): string { return MODI[MODUS.indexOf(this.modus)]; }
   private zeichneBild(): Bild & { stellen: Stelle[] } {
     const s = this.r.setup, a = this.ansicht, ueber = UEBERLAGERT.has(a.art) || a.art === "werte";

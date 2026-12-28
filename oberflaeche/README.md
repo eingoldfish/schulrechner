@@ -10,6 +10,8 @@ Der Rechenkern wird aus `../rechenkern/` eingebunden und hier nicht verändert.
 | `src/bedienung.ts` | Tastendruck, Dauerdruck, Vorlesehilfe für alle Oberflächen; Schnittstelle `Oberflaeche` |
 | `src/modern.ts`, `src/modern.css` | Modern und Glas: Tastenfeld, Display, Berühren, Größenanpassung |
 | `src/formel.ts` | Formeln als HTML |
+| `src/zeichen.ts`, `src/vorschau.ts` | Gezeichnete Tastensymbole für Modern und Glas; kleine Bilder der drei Oberflächen für die Auswahl |
+| `src/klartext.ts`, `src/einfuegen.ts` | Ergebnis als Text zum Kopieren; eingefügter Text als Tastenfolge |
 | `src/motive.ts` | Fünf Hintergründe für Glas und die Tapete aus einem eigenen Foto |
 | `src/tapete.ts` | Hintergrund als SVG und als weichgezeichnetes Bild |
 | `src/fotos.ts` | Eigene Hintergrundbilder: verkleinern und lokal in der IndexedDB speichern |
@@ -48,7 +50,7 @@ Alle Menüs folgen den 204 Fotos in `../Fotos Menüs/` (Zuordnung in `Übersicht
 - Voreinstellung des Bruchergebnisses (hier d/c).
 - Annahmen: Ein Bruch übernimmt die Zahl links vom Cursor als Zähler; Darstellung von ÷R; Wege des Cursors in Σ und Π.
 
-QR bleibt eine Hinweisseite. Listen und Zellen gehen beim Neuladen der Seite verloren.
+QR bleibt eine Hinweisseite. Verlauf, Listen, Zellen und angefangene Formulare überstehen einen Neustart der App (`arbeit` in `Geraet.sichere()`), nicht aber OFF und ON.
 
 ## Farben
 

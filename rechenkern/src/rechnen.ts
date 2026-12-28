@@ -53,6 +53,15 @@ type Knoten =
 const mathe = (): never => { throw new Rechenfehler("Mathem. Fehler"); };
 const syntax = (): never => { throw new Rechenfehler("Syntaxfehler"); };
 const argument = (): never => { throw new Rechenfehler("Argumentfehler"); };
+/** Ende jedes Rechenschritts im Text; bei Funktionen das Ende des letzten Arguments. */
+const ENDE = new WeakMap<Knoten, number>();
+/** Hängt an einen Fehler die Stelle an, wenn ein innerer Schritt sie nicht schon kennt. */
+function mitStelle<T>(stelle: () => number | undefined, f: () => T): T {
+  try { return f(); } catch (e) {
+    if (e instanceof Rechenfehler) e.stelle ??= stelle();
+    throw e;
+  }
+}
 
 const kurz = (x: Exakt): boolean =>
   !istRational(x) || x.length === 0 || bruchPasst(x[0].n, x[0].d);
@@ -81,7 +90,10 @@ const BEREICH = ["Sum", "Mean", "Min", "Max"];
 const ZELLE = /^(?:\$?[A-E]\$?(?:4[0-5]|[1-3]\d|[1-9])(?!\d)|\?)/;
 
 function zerlege(s: string, tabelle = false): Token[] {
-  const l: Token[] = [];
+  const l: Token[] = [], ort = { i: 0 };
+  return mitStelle(() => ort.i, () => zerlegeAb(s, tabelle, l, ort));
+}
+function zerlegeAb(s: string, tabelle: boolean, l: Token[], ort: { i: number }): Token[] {
   let i = 0;
   const rest = (k: string): boolean => s.startsWith(k, i);
   const nimm = (t: string, v: string, w?: Wert): void => {
@@ -89,6 +101,7 @@ function zerlege(s: string, tabelle = false): Token[] {
     i += v.length;
   };
   aussen: while (i < s.length) {
+    ort.i = i;
     if (s[i] === " ") { i++; continue; }
     if (rest("«")) {
       const v = s.slice(i, s.indexOf("»", i) + 1), name = v.slice(1, -1);
@@ -157,11 +170,15 @@ class Leser {
   constructor(l: Token[]) { this.l = l; }
 
   alles(): Knoten {
-    if (this.l.length === 0) syntax();
-    const k = this.summe();
-    if (this.i < this.l.length) syntax();
-    return k;
+    return mitStelle(() => this.t?.von ?? this.l[this.l.length - 1]?.bis ?? 0, () => {
+      if (this.l.length === 0) syntax();
+      const k = this.summe();
+      if (this.i < this.l.length) syntax();
+      return k;
+    });
   }
+  /** Merkt sich, wo der eben gelesene Schritt endet. */
+  private bis<K extends Knoten>(k: K): K { ENDE.set(k, this.l[this.i - 1].bis); return k; }
   private get t(): Token | undefined { return this.l[this.i]; }
   private ist(t: string, v?: string): boolean {
     return this.t?.t === t && (v === undefined || this.t.v === v);
@@ -170,7 +187,7 @@ class Leser {
     let a = this.punkt();
     while (this.ist("op", "+") || this.ist("op", "−")) {
       const op = this.l[this.i++].v;
-      a = { t: "op", op, a, b: this.punkt() };
+      a = this.bis({ t: "op", op, a, b: this.punkt() });
     }
     return a;
   }
@@ -182,7 +199,7 @@ class Leser {
       const { k, implizit } = this.kombi();
       // Das Gerät schreibt die Klammern selbst: 6÷2(1+2) wird 6÷(2(1+2)).
       if (op === "÷" && implizit) this.einschub.push({ von, bis: this.l[this.i - 1].bis });
-      a = { t: "op", op, a, b: k };
+      a = this.bis({ t: "op", op, a, b: k });
     }
     return a;
   }
@@ -190,7 +207,7 @@ class Leser {
     let { k, implizit } = this.implizit();
     while (this.ist("op", "nPr") || this.ist("op", "nCr")) {
       const op = this.l[this.i++].v;
-      k = { t: "op", op, a: k, b: this.implizit().k };
+      k = this.bis({ t: "op", op, a: k, b: this.implizit().k });
       implizit = false;
     }
     return { k, implizit };
@@ -200,7 +217,7 @@ class Leser {
     let implizit = false;
     while (this.ist("(") || this.ist("f") || this.ist("var") || this.ist("konst") ||
       this.ist("ran") || this.ist("zeichen") || this.ist("zelle") || this.ist("fb")) {
-      k = { t: "op", op: "×", a: k, b: this.nachgestellt(this.potenz()) };
+      k = this.bis({ t: "op", op: "×", a: k, b: this.nachgestellt(this.potenz()) });
       implizit = true;
     }
     return { k, implizit };
@@ -219,13 +236,13 @@ class Leser {
   private potenz(): Knoten {
     let a = this.atom();
     for (;;) {
-      if (this.ist("post")) a = { t: "post", op: this.l[this.i++].v, a };
+      if (this.ist("post")) a = this.bis({ t: "post", op: this.l[this.i++].v, a });
       else if (this.ist("^")) {
         this.i++;
         let minus = false;
         if (this.ist("op", "−")) { this.i++; minus = true; }
         const b = this.atom();
-        a = { t: "op", op: "^", a, b: minus ? { t: "neg", a: b } : b };
+        a = this.bis({ t: "op", op: "^", a, b: minus ? { t: "neg", a: b } : b });
       } else return a;
     }
   }
@@ -251,14 +268,15 @@ class Leser {
         return k;
       }
       case "f": {
-        if (!this.ist("(")) return { t: "f", f: t.v, a: [this.atom()] }; // nur √2
+        if (!this.ist("(")) return this.bis({ t: "f", f: t.v, a: [this.atom()] }); // nur √2
         this.i++;
         const a = [this.summe()];
         while (this.ist(";")) { this.i++; a.push(this.summe()); }
+        const k = this.bis<Knoten>({ t: "f", f: t.v, a });
         this.zu();
-        return { t: "f", f: t.v, a };
+        return k;
       }
-      default: return syntax();
+      default: this.i--; return syntax();
     }
   }
   /** Schließende Klammern am Ende darf man weglassen. */
@@ -337,8 +355,8 @@ export class Rechner {
     let rest: Rest | undefined;
     let ergebnis: Wert;
     if (k.t === "op" && k.op === "÷R") {
-      rest = this.mitRest(this.wert(k.a), this.wert(k.b));
-      ergebnis = rest ? rest.quotient : dividiere(this.wert(k.a), this.wert(k.b));
+      rest = mitStelle(() => ENDE.get(k), () => this.mitRest(this.wert(k.a), this.wert(k.b)));
+      ergebnis = rest ? rest.quotient : this.wert(k);
     } else ergebnis = this.wert(k);
     this.speicher.Ans = { w: ergebnis.w, x: ergebnis.x };
     return { ergebnis, rest, eingabe: zeile };
@@ -382,9 +400,9 @@ export class Rechner {
       }
       case "neg": return negiere(this.wert(k.a));
       case "conv": return ausDez(rechneUm(k.name, this.wert(k.a).w));
-      case "post": return this.postfix(k.op, this.wert(k.a));
-      case "op": return this.zweistellig(k);
-      case "f": return this.funktionswert(k.f, k.a);
+      case "post": return mitStelle(() => ENDE.get(k), () => this.postfix(k.op, this.wert(k.a)));
+      case "op": return mitStelle(() => ENDE.get(k), () => this.zweistellig(k));
+      case "f": return mitStelle(() => ENDE.get(k), () => this.funktionswert(k.f, k.a));
     }
   }
   private zweistellig(k: Knoten & { t: "op" }): Wert {
